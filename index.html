@@ -394,7 +394,7 @@ rail.innerHTML=CH.map((c,i)=>`<button type="button" style="--w:${c.vh}" data-i="
 const rb=[...rail.children];
 let H=innerHeight,start=0,len=1;
 function layout(){H=innerHeight;len=total*H/100;track.style.height=(len+H)+'px';start=document.getElementById('journey').offsetTop}
-layout();addEventListener('resize',layout);
+let lastW=innerWidth;layout();addEventListener('resize',()=>{if(innerWidth!==lastW||innerWidth>900){lastW=innerWidth;layout();state()}});
 let target=0,cur=0,ready=false,chap=0,frac=0;
 function state(){
  const y=scrollY-start,p=Math.min(Math.max(y/len,0),1);
@@ -409,9 +409,13 @@ function state(){
 }
 let CUTS=[0];
 function seek(el,t){if(!el.seeking&&Math.abs(el.currentTime-t)>.015){try{el.currentTime=t}catch(e){}}}
+let CV=null,FR=[],FPS=15,lastF=-1;
+function draw(){if(!CV)return;const n=FR.length;let i=Math.min(n-1,Math.max(0,Math.round(cur*FPS)));let img=FR[i];
+ if(!img||!img.ok){for(let d=1;d<n;d++){const a=FR[i-d],b=FR[i+d];if(a&&a.ok){img=a;break}if(b&&b.ok){img=b;break}}}
+ if(!img||!img.ok||img===lastF)return;lastF=img;const c=CV,x=c.getContext('2d'),W=c.width,H=c.height,s=Math.max(W/img.naturalWidth,H/img.naturalHeight),w=img.naturalWidth*s,h=img.naturalHeight*s;x.drawImage(img,(W-w)/2,(H-h)/2,w,h)}
 function tick(){
  cur+=(target-cur)*(reduce?1:.12);
- if(ready){let k=0;for(let i=0;i<CUTS.length;i++)if(cur>=CUTS[i])k=i;
+ if(CV){draw()}else if(ready){let k=0;for(let i=0;i<CUTS.length;i++)if(cur>=CUTS[i])k=i;
   for(let i=0;i<CUTS.length;i++){const el=VS[i];if(i===k){seek(el,cur-CUTS[i]);el.style.opacity=1}else{el.style.opacity=i===0?1:0;seek(el,i<k?Math.max(0,(CUTS[i+1]||0)-CUTS[i]-.05):0)}}}
  requestAnimationFrame(tick);
 }
@@ -422,8 +426,8 @@ rail.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)retur
 document.getElementById('cards').addEventListener('focusin',e=>{const k=cards.find(k=>k.el.contains(e.target));if(!k||k.el.classList.contains('on'))return;
  let acc=0;for(let j=0;j<k.c;j++)acc+=CH[j].vh;scrollTo({top:start+(acc+CH[k.c].vh*(k.a+k.b)/2)/total*len,behavior:'instant'})});
 // load film
-const mob=innerWidth/innerHeight<.9,srcs=mob?['media/journey-m.mp4']:['media/journey-d1.mp4','media/journey-d2.mp4','media/journey-d3.mp4'];
-CUTS=mob?[0]:[0,11.4,22.8];
+const mob=innerWidth/innerHeight<.9,srcs=mob?[]:['media/journey-d1.mp4','media/journey-d2.mp4','media/journey-d3.mp4'];
+CUTS=[0,11.4,22.8];
 const loader=document.getElementById('loader'),lp=document.getElementById('lp');
 const got=srcs.map(()=>0),tot=srcs.map(()=>0);
 function prog(){const t=tot.reduce((a,b)=>a+b,0);if(t)lp.textContent=Math.min(100,Math.round(got.reduce((a,b)=>a+b,0)/t*100))+'%'}
@@ -431,7 +435,18 @@ function grab(u,i){return fetch(u).then(r=>{tot[i]=+r.headers.get('content-lengt
  const rd=r.body.getReader(),parts=[];return (function pump(){return rd.read().then(({done,value})=>{if(done)return URL.createObjectURL(new Blob(parts,{type:'video/mp4'}));parts.push(value);got[i]+=value.length;prog();return pump()})})()}).catch(()=>u)}
 function attach(el,url){return new Promise(res=>{el.addEventListener('loadeddata',res,{once:true});el.src=url;el.load()})}
 setTimeout(()=>loader.classList.add('done'),12000);
-Promise.all(srcs.map(grab)).then(urls=>Promise.all(urls.map((u,i)=>attach(VS[i],u)))).then(()=>{ready=true;poster.style.opacity=0;loader.classList.add('done')});
+if(!mob){Promise.all(srcs.map(grab)).then(urls=>Promise.all(urls.map((u,i)=>attach(VS[i],u)))).then(()=>{ready=true;poster.style.opacity=0;loader.classList.add('done')})}
+else{
+ const N=505;CV=document.createElement('canvas');CV.id='cv';CV.setAttribute('aria-hidden','true');CV.style.cssText='position:absolute;inset:0;width:100%;height:100%';
+ VS.forEach(v=>v.style.display='none');poster.after(CV);
+ const size=()=>{const d=Math.min(devicePixelRatio||1,2);CV.width=Math.round(innerWidth*d);CV.height=Math.round(innerHeight*d);lastF=-1};size();addEventListener('resize',size);
+ FR=new Array(N);const order=[],seen=new Set();[16,8,4,2,1].forEach(st=>{for(let i=0;i<N;i+=st)if(!seen.has(i)){seen.add(i);order.push(i)}});
+ const first=Math.ceil(N/4);let done=0,q=0;
+ function one(){if(q>=order.length)return;const i=order[q++],im=new Image();im.decoding='async';
+  im.onload=()=>{im.ok=true;FR[i]=im;done++;if(done<=first)lp.textContent=Math.round(done/first*100)+'%';if(done===first){poster.style.opacity=0;loader.classList.add('done')}lastF=-1;one()};
+  im.onerror=()=>{done++;one()};im.src='media/m/f'+String(i+1).padStart(3,'0')+'.webp'}
+ for(let k=0;k<6;k++)one();
+}
 addEventListener('touchstart',()=>{v.play().then(()=>v.pause()).catch(()=>{})},{once:true,passive:true});
 // 4-7-8: start on a fresh inhale when the circle comes into view
 const orb=document.getElementById('orb');
