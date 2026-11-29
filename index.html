@@ -463,30 +463,20 @@ addEventListener('touchstart',()=>{v.play().then(()=>v.pause()).catch(()=>{})},{
 // 4-7-8: start on a fresh inhale when the circle comes into view
 const orb=document.getElementById('orb');
 new IntersectionObserver(es=>es.forEach(e=>{if(e.isIntersecting){orb.classList.remove('run');void orb.offsetWidth;orb.classList.add('run')}else orb.classList.remove('run')}),{threshold:.6}).observe(orb);
-// ambient breath sound: warm low drone + soft breathing wind, about 6 breaths a minute
-const tb=document.getElementById('tone');let ac,master;
+// ambient sound: a 7.5-minute gentle piece tuned to 528Hz (C=528), looping; loads only after the tap
+const tb=document.getElementById('tone');let ac,master,au,stopT;
 function build(){
+ au=new Audio('media/breath528.m4a');au.loop=true;au.preload='auto';
  ac=new (window.AudioContext||window.webkitAudioContext)();
  master=ac.createGain();master.gain.value=0;
- const lp=ac.createBiquadFilter();lp.type='lowpass';lp.frequency.value=700;lp.Q.value=.3;lp.connect(master);master.connect(ac.destination);
- const pad=ac.createGain();pad.gain.value=.5;pad.connect(lp);
- [[66,.22],[132,.26],[132.6,.18],[198,.12],[264,.06]].forEach(([f,g])=>{const o=ac.createOscillator();o.type='sine';o.frequency.value=f;const gg=ac.createGain();gg.gain.value=g;o.connect(gg).connect(pad);o.start()});
- const len=ac.sampleRate*4,buf=ac.createBuffer(1,len,ac.sampleRate),d=buf.getChannelData(0);let b0=0,b1=0,b2=0;
- for(let i=0;i<len;i++){const w=Math.random()*2-1;b0=.997*b0+w*.029;b1=.985*b1+w*.032;b2=.95*b2+w*.048;d[i]=(b0+b1+b2)*.4}
- const n=ac.createBufferSource();n.buffer=buf;n.loop=true;
- const bp=ac.createBiquadFilter();bp.type='bandpass';bp.frequency.value=520;bp.Q.value=.6;
- const ng=ac.createGain();ng.gain.value=.18;n.connect(bp).connect(ng).connect(master);n.start();
- const lfo=ac.createOscillator();lfo.frequency.value=.1;const dep=ac.createGain();dep.gain.value=.16;lfo.connect(dep).connect(ng.gain);
- const dep2=ac.createGain();dep2.gain.value=.12;lfo.connect(dep2).connect(pad.gain);lfo.start();
- // true 528Hz, kept soft: two sines a hair apart for a slow shimmer, breathing with the wind
- const hz=ac.createGain();hz.gain.value=.05;const hlp=ac.createBiquadFilter();hlp.type='lowpass';hlp.frequency.value=1400;hz.connect(hlp).connect(master);
- [[528,.6],[528.35,.4]].forEach(([f,g])=>{const o=ac.createOscillator();o.type='sine';o.frequency.value=f;const gg=ac.createGain();gg.gain.value=g;o.connect(gg).connect(hz);o.start()});
- const dep3=ac.createGain();dep3.gain.value=.025;lfo.connect(dep3).connect(hz.gain);
+ ac.createMediaElementSource(au).connect(master).connect(ac.destination);
 }
 tb.addEventListener('click',()=>{try{
  if(!ac)build();
- const on=tb.getAttribute('aria-pressed')!=='true';tb.setAttribute('aria-pressed',on);ac.resume();
- master.gain.cancelScheduledValues(ac.currentTime);master.gain.setTargetAtTime(on?.27:0,ac.currentTime,on?1.6:.5);
+ const on=tb.getAttribute('aria-pressed')!=='true';tb.setAttribute('aria-pressed',on);ac.resume();clearTimeout(stopT);
+ master.gain.cancelScheduledValues(ac.currentTime);
+ if(on){au.play().catch(()=>{});master.gain.setTargetAtTime(.85,ac.currentTime,1.6)}
+ else{master.gain.setTargetAtTime(0,ac.currentTime,.5);stopT=setTimeout(()=>au.pause(),2500)}
 }catch(e){}});
 // form to WhatsApp
 const f=document.getElementById('form');
